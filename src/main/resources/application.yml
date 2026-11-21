@@ -1,0 +1,11 @@
+spring:
+  datasource:
+    # MySQL en Docker (docker compose up -d). Se puede cambiar con las variables DB_URL, DB_USER y DB_PASSWORD.
+    url: ${DB_URL:jdbc:mysql://localhost:3306/huertohogar?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Santiago}
+    username: ${DB_USER:huerto}
+    password: ${DB_PASSWORD:huerto123}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false

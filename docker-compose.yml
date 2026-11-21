@@ -1,0 +1,27 @@
+# Base de datos MySQL para HuertoHogar.
+# Levantar:  docker compose up -d
+# Detener:   docker compose down        (los datos se conservan en el volumen)
+# Borrar datos: docker compose down -v
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: huertohogar-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: huertohogar
+      MYSQL_USER: huerto
+      MYSQL_PASSWORD: huerto123
+      TZ: America/Santiago
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  mysql_data:
