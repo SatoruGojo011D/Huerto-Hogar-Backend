@@ -2,22 +2,36 @@ package com.example.demo.config;
 
 import com.example.demo.model.Producto;
 import com.example.demo.repository.ProductoRepository;
+import com.example.demo.service.CatalogoService;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
-// Carga el catalogo inicial de HuertoHogar al arrancar (no forma parte de la guia JWT).
+// Carga el catalogo inicial de HuertoHogar la primera vez que arranca (si no hay productos)
+// y registra como categoria cada categoria usada por los productos.
 @Component
+@Order(1)
 public class ProductoInitializer implements CommandLineRunner {
 
     private final ProductoRepository productoRepository;
+    private final CatalogoService catalogoService;
 
-    public ProductoInitializer(ProductoRepository productoRepository) {
+    public ProductoInitializer(ProductoRepository productoRepository, CatalogoService catalogoService) {
         this.productoRepository = productoRepository;
+        this.catalogoService = catalogoService;
     }
 
     @Override
     public void run(String... args) {
-        if (productoRepository.count() > 0) return;
+        if (productoRepository.count() == 0) cargarCatalogo();
+        productoRepository.findAll().stream()
+                .map(Producto::getCategoria)
+                .filter(c -> c != null && !c.isBlank())
+                .distinct()
+                .forEach(catalogoService::asegurarCategoria);
+    }
+
+    private void cargarCatalogo() {
 
         guardar("Manzanas Fuji", "Frutas Frescas", 1200, 10, 32, "kg", "Valle del Maule", "img/manzanas-fuji.png",
                 "Manzanas crocantes y jugosas, recién cosechadas. Ideales para colaciones sanas.",

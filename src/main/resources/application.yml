@@ -9,3 +9,22 @@ spring:
     hibernate:
       ddl-auto: update
     open-in-view: false
+
+# Configuracion de los tokens JWT.
+# La clave es fija (no cambia al reiniciar), asi los tokens siguen siendo validos despues de un reinicio.
+# En produccion se reemplaza con la variable de entorno JWT_SECRET (Base64, minimo 32 bytes).
+jwt:
+  secret: ${JWT_SECRET:/OIXm/3Nk1Zqn0Ha7Do4V8lJIHKxgZoqPeOqW9o/hp7F97HuN+s+LUphxnJS1LW5A+c5xSLTUOzzKQltcszN8Q==}
+  # Token de acceso: 1 hora. Se envia en cada peticion (Authorization: Bearer ...).
+  expiration-ms: ${JWT_EXPIRATION_MS:3600000}
+  # Token de renovacion: 7 dias. Solo sirve en POST /api/auth/refresh para pedir un token nuevo.
+  refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+
+app:
+  # Origenes que pueden llamar a la API desde el navegador (separados por coma).
+  cors-origins: ${CORS_ORIGINS:http://localhost:5173}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method

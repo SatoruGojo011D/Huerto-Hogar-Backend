@@ -1,16 +1,23 @@
 package com.example.demo.security;
 
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-import java.io.IOException;
-import java.util.Collections;
 
+import java.io.IOException;
+import java.util.List;
+
+// Lee el header "Authorization: Bearer <token>" de cada peticion.
+// Si el token es valido y de tipo "access", deja autenticado al usuario con su rol.
+// Si falta, esta vencido o es invalido, la peticion sigue sin usuario: las rutas protegidas responden 401.
 @Component
 public class JwtFilter extends OncePerRequestFilter {
 
@@ -21,29 +28,25 @@ public class JwtFilter extends OncePerRequestFilter {
     }
 
     @Override
-    protected boolean shouldNotFilter(HttpServletRequest request) throws ServletException {
-        String path = request.getServletPath();
-        return path.equals("/api/auth/login") || path.startsWith("/h2-console");
-    }
-
-    @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
         String authHeader = request.getHeader("Authorization");
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        String token = authHeader.substring(7);
-        String username = jwtService.extractUsername(token);
-
-        if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            if (jwtService.validateToken(token, username)) {
-                UsernamePasswordAuthenticationToken authToken =
-                        new UsernamePasswordAuthenticationToken(username, null, Collections.emptyList());
-                SecurityContextHolder.getContext().setAuthentication(authToken);
+        if (authHeader != null && authHeader.startsWith("Bearer ")
+                && SecurityContextHolder.getContext().getAuthentication() == null) {
+            try {
+                Claims claims = jwtService.parse(authHeader.substring(7));
+                String rol = claims.get("rol", String.class);
+                // Un token de renovacion no sirve para llamar a la API.
+                if (JwtService.esDeTipo(claims, JwtService.TIPO_ACCESS) && claims.getSubject() != null && rol != null) {
+                    // El rol viaja dentro del token; se entrega a Spring como ROLE_ADMIN o ROLE_USER.
+                    var authToken = new UsernamePasswordAuthenticationToken(claims.getSubject(), null,
+                            List.of(new SimpleGrantedAuthority("ROLE_" + rol)));
+                    SecurityContextHolder.getContext().setAuthentication(authToken);
+                }
+            } catch (JwtException | IllegalArgumentException e) {
+                // Token vencido, mal formado o con firma invalida: se ignora y la peticion queda sin autenticar.
+                SecurityContextHolder.clearContext();
             }
         }
         filterChain.doFilter(request, response);
