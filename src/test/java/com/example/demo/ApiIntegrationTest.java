@@ -1,164 +1,165 @@
-package com.example.demo;
+package com.example.demo; // Mismo paquete que la aplicacion.
 
-import com.example.demo.model.Producto;
-import com.example.demo.repository.ProductoRepository;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
+import com.example.demo.model.Producto; // Entidad producto.
+import com.example.demo.repository.ProductoRepository; // Para crear productos de prueba.
+import com.fasterxml.jackson.databind.JsonNode; // Arbol JSON para leer respuestas.
+import com.fasterxml.jackson.databind.ObjectMapper; // Convierte texto JSON en JsonNode.
+import org.junit.jupiter.api.Test; // Marca un metodo como prueba.
+import org.springframework.beans.factory.annotation.Autowired; // Inyeccion de dependencias en la prueba.
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc; // Configura MockMvc.
+import org.springframework.boot.test.context.SpringBootTest; // Levanta la aplicacion completa para la prueba.
+import org.springframework.http.MediaType; // application/json.
+import org.springframework.test.web.servlet.MockMvc; // Simula peticiones HTTP sin abrir un puerto.
+import org.springframework.test.web.servlet.ResultActions; // Resultado de una peticion simulada.
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.assertj.core.api.Assertions.assertThat; // Comprobaciones legibles: assertThat(x).isEqualTo(y).
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*; // get(), post(), put(), delete().
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath; // Revisa campos del JSON de respuesta.
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status; // Revisa el codigo HTTP.
 
 // Pruebas de punta a punta de la API: login, roles, renovacion del token, registro, pedidos y stock.
-@SpringBootTest
-@AutoConfigureMockMvc
-class ApiIntegrationTest {
+// Usan H2 en memoria (src/test/resources/application.yml), asi no necesitan Docker. Se ejecutan con "mvn test".
+@SpringBootTest // Arranca todo el backend (incluye DataInitializer y ProductoInitializer).
+@AutoConfigureMockMvc // Crea el MockMvc con los filtros de seguridad incluidos.
+class ApiIntegrationTest { // Clase de pruebas.
 
-    @Autowired MockMvc mvc;
-    @Autowired ObjectMapper json;
-    @Autowired ProductoRepository productoRepository;
+    @Autowired MockMvc mvc; // Cliente HTTP simulado.
+    @Autowired ObjectMapper json; // Lector de JSON.
+    @Autowired ProductoRepository productoRepository; // Repositorio para preparar datos.
 
-    private JsonNode login(String usuario, String password) throws Exception {
-        String body = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + usuario + "\",\"password\":\"" + password + "\"}"))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        return json.readTree(body);
-    }
+    private JsonNode login(String usuario, String password) throws Exception { // Hace login y devuelve la respuesta como JSON.
+        String body = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON) // POST /api/auth/login con JSON...
+                        .content("{\"username\":\"" + usuario + "\",\"password\":\"" + password + "\"}")) // ...con usuario y clave.
+                .andExpect(status().isOk()) // Debe responder 200.
+                .andReturn().getResponse().getContentAsString(); // Lee el cuerpo como texto.
+        return json.readTree(body); // Lo convierte en JsonNode.
+    } // Fin de login.
 
-    private String tokenAdmin() throws Exception {
-        return login("admin", "admin123").get("token").asText();
-    }
+    private String tokenAdmin() throws Exception { // Token de la cuenta admin.
+        return login("admin", "admin123").get("token").asText(); // Campo "token" del login.
+    } // Fin de tokenAdmin.
 
-    private String tokenCliente() throws Exception {
-        return login("cliente@gmail.com", "cliente123").get("token").asText();
-    }
+    private String tokenCliente() throws Exception { // Token de la cuenta cliente.
+        return login("cliente@gmail.com", "cliente123").get("token").asText(); // Campo "token" del login.
+    } // Fin de tokenCliente.
 
-    private ResultActions crearProducto(String token) throws Exception {
-        var req = post("/api/productos").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"nombre\":\"Paltas Hass\",\"categoria\":\"Frutas Frescas\",\"precio\":2500,\"descuento\":0,\"stock\":5}");
-        if (token != null) req.header("Authorization", "Bearer " + token);
-        return mvc.perform(req);
-    }
+    private ResultActions crearProducto(String token) throws Exception { // Intenta crear un producto con (o sin) token.
+        var req = post("/api/productos").contentType(MediaType.APPLICATION_JSON) // POST /api/productos...
+                .content("{\"nombre\":\"Paltas Hass\",\"categoria\":\"Frutas Frescas\",\"precio\":2500,\"descuento\":0,\"stock\":5}"); // ...con un producto de ejemplo.
+        if (token != null) req.header("Authorization", "Bearer " + token); // Agrega el token si se entrego.
+        return mvc.perform(req); // Ejecuta la peticion.
+    } // Fin de crearProducto.
 
-    @Test
-    void loginDevuelveTokenRolYRefresh() throws Exception {
-        JsonNode r = login("admin", "admin123");
-        assertThat(r.get("rol").asText()).isEqualTo("ADMIN");
-        assertThat(r.get("token").asText()).isNotBlank();
-        assertThat(r.get("refreshToken").asText()).isNotBlank();
-        assertThat(r.get("usuario").has("password")).isFalse();
-    }
+    @Test // Prueba 1.
+    void loginDevuelveTokenRolYRefresh() throws Exception { // El login entrega token, refresh y rol.
+        JsonNode r = login("admin", "admin123"); // Login del admin.
+        assertThat(r.get("rol").asText()).isEqualTo("ADMIN"); // El rol es ADMIN.
+        assertThat(r.get("token").asText()).isNotBlank(); // Hay token de acceso.
+        assertThat(r.get("refreshToken").asText()).isNotBlank(); // Hay token de renovacion.
+        assertThat(r.get("usuario").has("password")).isFalse(); // La contraseña nunca se devuelve.
+    } // Fin de la prueba.
 
-    @Test
-    void loginRespondeIgualSiElUsuarioNoExisteOSiLaClaveEsIncorrecta() throws Exception {
-        String noExiste = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"nadie\",\"password\":\"x1234567\"}"))
-                .andExpect(status().isUnauthorized()).andReturn().getResponse().getContentAsString();
-        String claveMala = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"admin\",\"password\":\"x1234567\"}"))
-                .andExpect(status().isUnauthorized()).andReturn().getResponse().getContentAsString();
-        assertThat(noExiste).isEqualTo(claveMala);
-    }
+    @Test // Prueba 2.
+    void loginRespondeIgualSiElUsuarioNoExisteOSiLaClaveEsIncorrecta() throws Exception { // No se puede adivinar si un usuario existe.
+        String noExiste = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON) // Login con usuario inexistente...
+                        .content("{\"username\":\"nadie\",\"password\":\"x1234567\"}")) // ...
+                .andExpect(status().isUnauthorized()).andReturn().getResponse().getContentAsString(); // ...responde 401.
+        String claveMala = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON) // Login con clave incorrecta...
+                        .content("{\"username\":\"admin\",\"password\":\"x1234567\"}")) // ...
+                .andExpect(status().isUnauthorized()).andReturn().getResponse().getContentAsString(); // ...tambien 401.
+        assertThat(noExiste).isEqualTo(claveMala); // Ambos mensajes son identicos.
+    } // Fin de la prueba.
 
-    @Test
-    void elCatalogoEsPublico() throws Exception {
-        mvc.perform(get("/api/productos")).andExpect(status().isOk());
-        mvc.perform(get("/api/categorias")).andExpect(status().isOk());
-    }
+    @Test // Prueba 3.
+    void elCatalogoEsPublico() throws Exception { // Ver el catalogo no requiere token.
+        mvc.perform(get("/api/productos")).andExpect(status().isOk()); // Productos: 200 sin token.
+        mvc.perform(get("/api/categorias")).andExpect(status().isOk()); // Categorias: 200 sin token.
+    } // Fin de la prueba.
 
-    @Test
-    void soloAdminPuedeCrearProductos() throws Exception {
-        crearProducto(null).andExpect(status().isUnauthorized());
-        crearProducto(tokenCliente()).andExpect(status().isForbidden());
-        crearProducto("token-falso").andExpect(status().isUnauthorized());
-        crearProducto(tokenAdmin()).andExpect(status().isCreated()).andExpect(jsonPath("$.nombre").value("Paltas Hass"));
-    }
+    @Test // Prueba 4.
+    void soloAdminPuedeCrearProductos() throws Exception { // Permisos de escritura del catalogo.
+        crearProducto(null).andExpect(status().isUnauthorized()); // Sin token: 401.
+        crearProducto(tokenCliente()).andExpect(status().isForbidden()); // Con token USER: 403.
+        crearProducto("token-falso").andExpect(status().isUnauthorized()); // Token invalido: 401.
+        crearProducto(tokenAdmin()).andExpect(status().isCreated()).andExpect(jsonPath("$.nombre").value("Paltas Hass")); // Con token ADMIN: 201.
+    } // Fin de la prueba.
 
-    @Test
-    void validaLosDatosDelProducto() throws Exception {
-        mvc.perform(post("/api/productos").header("Authorization", "Bearer " + tokenAdmin())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":\"\",\"precio\":-1,\"stock\":0,\"categoria\":\"X\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.nombre").exists())
-                .andExpect(jsonPath("$.campos.precio").exists());
-    }
+    @Test // Prueba 5.
+    void validaLosDatosDelProducto() throws Exception { // Las validaciones devuelven el detalle por campo.
+        mvc.perform(post("/api/productos").header("Authorization", "Bearer " + tokenAdmin()) // POST como admin...
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":\"\",\"precio\":-1,\"stock\":0,\"categoria\":\"X\"}")) // ...con nombre vacio y precio negativo.
+                .andExpect(status().isBadRequest()) // Responde 400.
+                .andExpect(jsonPath("$.campos.nombre").exists()) // Informa el error del nombre.
+                .andExpect(jsonPath("$.campos.precio").exists()); // Informa el error del precio.
+    } // Fin de la prueba.
 
-    @Test
-    void refreshEntregaUnTokenNuevoYNoAceptaUnTokenDeAcceso() throws Exception {
-        JsonNode r = login("admin", "admin123");
-        mvc.perform(post("/api/auth/refresh").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"refreshToken\":\"" + r.get("refreshToken").asText() + "\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.token").isNotEmpty()).andExpect(jsonPath("$.rol").value("ADMIN"));
-        mvc.perform(post("/api/auth/refresh").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"refreshToken\":\"" + r.get("token").asText() + "\"}"))
-                .andExpect(status().isUnauthorized());
+    @Test // Prueba 6.
+    void refreshEntregaUnTokenNuevoYNoAceptaUnTokenDeAcceso() throws Exception { // Funcionamiento del refresh.
+        JsonNode r = login("admin", "admin123"); // Login del admin.
+        mvc.perform(post("/api/auth/refresh").contentType(MediaType.APPLICATION_JSON) // Refresh con el refreshToken...
+                        .content("{\"refreshToken\":\"" + r.get("refreshToken").asText() + "\"}")) // ...
+                .andExpect(status().isOk()).andExpect(jsonPath("$.token").isNotEmpty()).andExpect(jsonPath("$.rol").value("ADMIN")); // ...entrega un token nuevo.
+        mvc.perform(post("/api/auth/refresh").contentType(MediaType.APPLICATION_JSON) // Refresh con el token de ACCESO...
+                        .content("{\"refreshToken\":\"" + r.get("token").asText() + "\"}")) // ...
+                .andExpect(status().isUnauthorized()); // ...se rechaza con 401.
         // El token de renovacion no sirve para llamar a la API.
-        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + r.get("refreshToken").asText()))
-                .andExpect(status().isUnauthorized());
-    }
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + r.get("refreshToken").asText())) // Usa el refreshToken como Bearer...
+                .andExpect(status().isUnauthorized()); // ...se rechaza con 401.
+    } // Fin de la prueba.
 
-    @Test
-    void registroCreaUnClienteYRechazaCorreoRepetido() throws Exception {
-        String body = "{\"nombre\":\"Ana Soto\",\"correo\":\"ana.soto@gmail.com\",\"password\":\"Clave1234\",\"telefono\":\"912345678\",\"direccion\":\"Los Olmos 123\"}";
-        mvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.rol").value("USER")).andExpect(jsonPath("$.telefono").value("912345678"));
-        mvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isConflict());
-        assertThat(login("ana.soto@gmail.com", "Clave1234").get("rol").asText()).isEqualTo("USER");
-    }
+    @Test // Prueba 7.
+    void registroCreaUnClienteYRechazaCorreoRepetido() throws Exception { // Registro publico.
+        String body = "{\"nombre\":\"Ana Soto\",\"correo\":\"ana.soto@gmail.com\",\"password\":\"Clave1234\",\"telefono\":\"912345678\",\"direccion\":\"Los Olmos 123\"}"; // Datos del registro.
+        mvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON).content(body)) // Primer registro...
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.rol").value("USER")).andExpect(jsonPath("$.telefono").value("912345678")); // ...201 con rol USER.
+        mvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON).content(body)) // Mismo correo otra vez...
+                .andExpect(status().isConflict()); // ...409.
+        assertThat(login("ana.soto@gmail.com", "Clave1234").get("rol").asText()).isEqualTo("USER"); // La cuenta nueva puede iniciar sesion.
+    } // Fin de la prueba.
 
-    @Test
-    void elPedidoCalculaTotalesEnElServidorYDescuentaStock() throws Exception {
-        Producto p = new Producto();
-        p.setNombre("Tomates");
-        p.setCategoria("Verduras Orgánicas");
-        p.setPrecio(1000.0);
-        p.setDescuento(10);
-        p.setStock(5);
-        p = productoRepository.save(p);
+    @Test // Prueba 8.
+    void elPedidoCalculaTotalesEnElServidorYDescuentaStock() throws Exception { // Calculos y stock del checkout.
+        Producto p = new Producto(); // Producto de prueba...
+        p.setNombre("Tomates"); // ...nombre...
+        p.setCategoria("Verduras Orgánicas"); // ...categoria...
+        p.setPrecio(1000.0); // ...precio $1.000...
+        p.setDescuento(10); // ...10 % de descuento...
+        p.setStock(5); // ...5 unidades.
+        p = productoRepository.save(p); // Lo guarda y obtiene su id.
 
-        String pedido = "{\"items\":[{\"productoId\":" + p.getId() + ",\"cantidad\":3}],\"nombre\":\"Ana\",\"apellidos\":\"Soto\","
-                + "\"correo\":\"ana@gmail.com\",\"calle\":\"Los Olmos 123\",\"region\":\"Región de Valparaíso\",\"comuna\":\"Quilpué\"}";
-        mvc.perform(post("/api/pedidos").header("Authorization", "Bearer " + tokenCliente())
-                        .contentType(MediaType.APPLICATION_JSON).content(pedido))
-                .andExpect(status().isCreated())
+        String pedido = "{\"items\":[{\"productoId\":" + p.getId() + ",\"cantidad\":3}],\"nombre\":\"Ana\",\"apellidos\":\"Soto\"," // Pedido de 3 unidades...
+                + "\"correo\":\"ana@gmail.com\",\"calle\":\"Los Olmos 123\",\"region\":\"Región de Valparaíso\",\"comuna\":\"Quilpué\"}"; // ...con datos de despacho.
+        mvc.perform(post("/api/pedidos").header("Authorization", "Bearer " + tokenCliente()) // Compra como cliente...
+                        .contentType(MediaType.APPLICATION_JSON).content(pedido)) // ...
+                .andExpect(status().isCreated()) // ...201.
                 .andExpect(jsonPath("$.subtotal").value(2700))   // 3 x 900 (10 % de descuento)
                 .andExpect(jsonPath("$.iva").value(513))          // 19 % de 2700
                 .andExpect(jsonPath("$.despacho").value(2990))    // bajo $25.000
-                .andExpect(jsonPath("$.total").value(6203))
-                .andExpect(jsonPath("$.usuarioId").isNumber());
-        assertThat(productoRepository.findById(p.getId()).orElseThrow().getStock()).isEqualTo(2);
+                .andExpect(jsonPath("$.total").value(6203)) // 2700 + 513 + 2990.
+                .andExpect(jsonPath("$.usuarioId").isNumber()); // Quedo asociado a la cuenta.
+        assertThat(productoRepository.findById(p.getId()).orElseThrow().getStock()).isEqualTo(2); // El stock bajo de 5 a 2.
 
         // Ya no alcanza el stock: no se guarda nada y el stock no cambia.
-        mvc.perform(post("/api/pedidos").contentType(MediaType.APPLICATION_JSON).content(pedido))
-                .andExpect(status().isConflict());
-        assertThat(productoRepository.findById(p.getId()).orElseThrow().getStock()).isEqualTo(2);
+        mvc.perform(post("/api/pedidos").contentType(MediaType.APPLICATION_JSON).content(pedido)) // Otra compra de 3 (quedan 2)...
+                .andExpect(status().isConflict()); // ...409.
+        assertThat(productoRepository.findById(p.getId()).orElseThrow().getStock()).isEqualTo(2); // El stock sigue en 2.
 
-        mvc.perform(get("/api/pedidos/mis-pedidos").header("Authorization", "Bearer " + tokenCliente()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].items[0].nombre").value("Tomates"));
-    }
+        mvc.perform(get("/api/pedidos/mis-pedidos").header("Authorization", "Bearer " + tokenCliente())) // Mis pedidos del cliente...
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].items[0].nombre").value("Tomates")); // ...incluye la compra.
+    } // Fin de la prueba.
 
-    @Test
-    void soloAdminVeTodosLosPedidosYUsuarios() throws Exception {
-        mvc.perform(get("/api/pedidos").header("Authorization", "Bearer " + tokenCliente())).andExpect(status().isForbidden());
-        mvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + tokenCliente())).andExpect(status().isForbidden());
-        mvc.perform(get("/api/pedidos").header("Authorization", "Bearer " + tokenAdmin())).andExpect(status().isOk());
-        mvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + tokenAdmin())).andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].password").doesNotExist());
-        mvc.perform(get("/api/reportes/resumen").header("Authorization", "Bearer " + tokenAdmin())).andExpect(status().isOk());
-    }
+    @Test // Prueba 9.
+    void soloAdminVeTodosLosPedidosYUsuarios() throws Exception { // Permisos del panel.
+        mvc.perform(get("/api/pedidos").header("Authorization", "Bearer " + tokenCliente())).andExpect(status().isForbidden()); // USER no ve todos los pedidos: 403.
+        mvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + tokenCliente())).andExpect(status().isForbidden()); // USER no ve los usuarios: 403.
+        mvc.perform(get("/api/pedidos").header("Authorization", "Bearer " + tokenAdmin())).andExpect(status().isOk()); // ADMIN si: 200.
+        mvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + tokenAdmin())).andExpect(status().isOk()) // ADMIN ve los usuarios...
+                .andExpect(jsonPath("$[0].password").doesNotExist()); // ...sin contraseñas.
+        mvc.perform(get("/api/reportes/resumen").header("Authorization", "Bearer " + tokenAdmin())).andExpect(status().isOk()); // ADMIN ve los reportes.
+    } // Fin de la prueba.
 
-    @Test
-    void swaggerEsPublico() throws Exception {
-        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk());
-    }
-}
+    @Test // Prueba 10.
+    void swaggerEsPublico() throws Exception { // La documentacion no requiere token.
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()); // 200 sin token.
+    } // Fin de la prueba.
+} // Fin de la clase de pruebas.

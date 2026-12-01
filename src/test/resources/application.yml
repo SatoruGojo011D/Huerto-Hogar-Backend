@@ -1,19 +1,19 @@
 # Configuracion solo para las pruebas (mvn test): base de datos H2 en memoria, no necesita Docker.
-spring:
-  datasource:
-    url: jdbc:h2:mem:huertohogar;MODE=MySQL;DB_CLOSE_DELAY=-1
-    username: sa
-    password:
-    driver-class-name: org.h2.Driver
-  jpa:
-    hibernate:
-      ddl-auto: create-drop
-    open-in-view: false
+spring: # Configuracion de Spring Boot.
+  datasource: # Conexion a la base de datos de prueba.
+    url: jdbc:h2:mem:huertohogar;MODE=MySQL;DB_CLOSE_DELAY=-1 # H2 en memoria, imitando a MySQL; vive mientras dure la prueba.
+    username: sa # Usuario por defecto de H2.
+    password: # Sin contraseña.
+    driver-class-name: org.h2.Driver # Driver JDBC de H2.
+  jpa: # Configuracion de JPA.
+    hibernate: # Opciones de Hibernate.
+      ddl-auto: create-drop # Crea las tablas al empezar y las borra al terminar.
+    open-in-view: false # Igual que en la configuracion principal.
 
-jwt:
-  secret: /OIXm/3Nk1Zqn0Ha7Do4V8lJIHKxgZoqPeOqW9o/hp7F97HuN+s+LUphxnJS1LW5A+c5xSLTUOzzKQltcszN8Q==
-  expiration-ms: 3600000
-  refresh-expiration-ms: 604800000
+jwt: # Mismos valores de JWT que la configuracion principal.
+  secret: /OIXm/3Nk1Zqn0Ha7Do4V8lJIHKxgZoqPeOqW9o/hp7F97HuN+s+LUphxnJS1LW5A+c5xSLTUOzzKQltcszN8Q== # Clave de firma.
+  expiration-ms: 3600000 # 1 hora.
+  refresh-expiration-ms: 604800000 # 7 dias.
 
-app:
-  cors-origins: http://localhost:5173
+app: # Configuracion propia.
+  cors-origins: http://localhost:5173 # Origen permitido.

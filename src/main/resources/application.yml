@@ -1,30 +1,31 @@
-spring:
-  datasource:
+# Configuracion principal del backend. La sintaxis ${VARIABLE:valor} usa la variable de entorno si existe, o el valor por defecto.
+spring: # Configuracion de Spring Boot.
+  datasource: # Conexion a la base de datos.
     # MySQL en Docker (docker compose up -d). Se puede cambiar con las variables DB_URL, DB_USER y DB_PASSWORD.
-    url: ${DB_URL:jdbc:mysql://localhost:3306/huertohogar?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Santiago}
-    username: ${DB_USER:huerto}
-    password: ${DB_PASSWORD:huerto123}
-    driver-class-name: com.mysql.cj.jdbc.Driver
-  jpa:
-    hibernate:
-      ddl-auto: update
-    open-in-view: false
+    url: ${DB_URL:jdbc:mysql://localhost:3306/huertohogar?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Santiago} # Servidor, puerto, base y opciones de conexion.
+    username: ${DB_USER:huerto} # Usuario de MySQL (definido en docker-compose.yml).
+    password: ${DB_PASSWORD:huerto123} # Contraseña de MySQL.
+    driver-class-name: com.mysql.cj.jdbc.Driver # Driver JDBC de MySQL.
+  jpa: # Configuracion de JPA/Hibernate.
+    hibernate: # Opciones de Hibernate.
+      ddl-auto: update # Crea o actualiza las tablas segun las entidades, sin borrar datos.
+    open-in-view: false # Cierra la conexion al terminar el servicio (no durante el armado del JSON).
 
 # Configuracion de los tokens JWT.
 # La clave es fija (no cambia al reiniciar), asi los tokens siguen siendo validos despues de un reinicio.
 # En produccion se reemplaza con la variable de entorno JWT_SECRET (Base64, minimo 32 bytes).
-jwt:
-  secret: ${JWT_SECRET:/OIXm/3Nk1Zqn0Ha7Do4V8lJIHKxgZoqPeOqW9o/hp7F97HuN+s+LUphxnJS1LW5A+c5xSLTUOzzKQltcszN8Q==}
+jwt: # Bloque propio, lo lee JwtService.
+  secret: ${JWT_SECRET:/OIXm/3Nk1Zqn0Ha7Do4V8lJIHKxgZoqPeOqW9o/hp7F97HuN+s+LUphxnJS1LW5A+c5xSLTUOzzKQltcszN8Q==} # Clave de firma HS256 en Base64.
   # Token de acceso: 1 hora. Se envia en cada peticion (Authorization: Bearer ...).
-  expiration-ms: ${JWT_EXPIRATION_MS:3600000}
+  expiration-ms: ${JWT_EXPIRATION_MS:3600000} # 3.600.000 ms = 1 hora.
   # Token de renovacion: 7 dias. Solo sirve en POST /api/auth/refresh para pedir un token nuevo.
-  refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+  refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000} # 604.800.000 ms = 7 dias.
 
-app:
+app: # Bloque propio, lo lee SecurityConfig.
   # Origenes que pueden llamar a la API desde el navegador (separados por coma).
-  cors-origins: ${CORS_ORIGINS:http://localhost:5173}
+  cors-origins: ${CORS_ORIGINS:http://localhost:5173} # Frontend Vite en desarrollo.
 
-springdoc:
-  swagger-ui:
-    path: /swagger-ui.html
-    operations-sorter: method
+springdoc: # Configuracion de Swagger.
+  swagger-ui: # Interfaz web de Swagger.
+    path: /swagger-ui.html # URL: http://localhost:8080/swagger-ui.html
+    operations-sorter: method # Ordena los endpoints por metodo HTTP (GET, POST, PUT, DELETE).

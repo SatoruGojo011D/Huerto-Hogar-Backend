@@ -2,26 +2,26 @@
 # Levantar:  docker compose up -d
 # Detener:   docker compose down        (los datos se conservan en el volumen)
 # Borrar datos: docker compose down -v
-services:
-  mysql:
-    image: mysql:8.4
-    container_name: huertohogar-mysql
-    restart: unless-stopped
-    environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: huertohogar
-      MYSQL_USER: huerto
-      MYSQL_PASSWORD: huerto123
-      TZ: America/Santiago
-    ports:
-      - "3306:3306"
-    volumes:
-      - mysql_data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
+services: # Lista de contenedores.
+  mysql: # Nombre del servicio.
+    image: mysql:8.4 # Imagen oficial de MySQL, version 8.4.
+    container_name: huertohogar-mysql # Nombre fijo del contenedor (se ve en "docker ps").
+    restart: unless-stopped # Se reinicia solo, salvo que se detenga a mano.
+    environment: # Variables de entorno que usa MySQL al crearse.
+      MYSQL_ROOT_PASSWORD: root # Contraseña del usuario root.
+      MYSQL_DATABASE: huertohogar # Base de datos que se crea automaticamente.
+      MYSQL_USER: huerto # Usuario que usa el backend.
+      MYSQL_PASSWORD: huerto123 # Contraseña de ese usuario.
+      TZ: America/Santiago # Zona horaria del contenedor.
+    ports: # Puertos expuestos.
+      - "3306:3306" # puerto_del_PC:puerto_del_contenedor.
+    volumes: # Almacenamiento persistente.
+      - mysql_data:/var/lib/mysql # Guarda los datos en el volumen mysql_data.
+    healthcheck: # Comprobacion de que MySQL esta listo.
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"] # Comando que responde si MySQL esta vivo.
+      interval: 5s # Lo ejecuta cada 5 segundos.
+      timeout: 5s # Espera maximo 5 segundos por respuesta.
+      retries: 20 # Tras 20 fallos lo marca como "unhealthy".
 
-volumes:
-  mysql_data:
+volumes: # Declaracion de volumenes.
+  mysql_data: # Volumen administrado por Docker (sobrevive a "docker compose down").

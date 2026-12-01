@@ -1,29 +1,34 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- pom.xml: archivo de Maven. Define el proyecto, sus dependencias (librerias) y como se compila. -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
-    <modelVersion>4.0.0</modelVersion>
+    <modelVersion>4.0.0</modelVersion> <!-- Version del formato del pom. -->
+    <!-- Proyecto padre: hereda la configuracion y las versiones compatibles de Spring Boot 3.3.5. -->
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
         <version>3.3.5</version>
-        <relativePath/>
+        <relativePath/> <!-- Busca el padre en el repositorio de Maven, no en una carpeta local. -->
     </parent>
-    <groupId>com.example</groupId>
-    <artifactId>demo</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
-    <name>huerto-hogar-backend</name>
+    <groupId>com.example</groupId> <!-- Grupo/organizacion del proyecto. -->
+    <artifactId>demo</artifactId> <!-- Nombre del artefacto (demo-0.0.1-SNAPSHOT.jar). -->
+    <version>0.0.1-SNAPSHOT</version> <!-- Version del proyecto. -->
+    <name>huerto-hogar-backend</name> <!-- Nombre legible. -->
     <properties>
-        <java.version>17</java.version>
+        <java.version>17</java.version> <!-- Compila para Java 17. -->
     </properties>
     <dependencies>
+        <!-- JPA + Hibernate: guarda y lee las entidades en la base de datos. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
+        <!-- Spring Security: login, roles y proteccion de rutas. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
+        <!-- Spring Web: controladores REST, JSON y servidor Tomcat en el puerto 8080. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
@@ -37,19 +42,22 @@
         <dependency>
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>
-            <scope>runtime</scope>
+            <scope>runtime</scope> <!-- Solo se necesita al ejecutar, no al compilar. -->
         </dependency>
+        <!-- JJWT: libreria para crear y validar tokens JWT (api = clases que usa el codigo). -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
             <artifactId>jjwt-api</artifactId>
             <version>0.12.6</version>
         </dependency>
+        <!-- JJWT impl: implementacion interna (solo en ejecucion). -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
             <artifactId>jjwt-impl</artifactId>
             <version>0.12.6</version>
             <scope>runtime</scope>
         </dependency>
+        <!-- JJWT jackson: convierte el contenido del token a/desde JSON (solo en ejecucion). -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
             <artifactId>jjwt-jackson</artifactId>
@@ -65,22 +73,23 @@
         <!-- Pruebas: Spring Boot Test, Spring Security Test y H2 en memoria (solo para las pruebas) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
+            <artifactId>spring-boot-starter-test</artifactId> <!-- JUnit 5, AssertJ y MockMvc. -->
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-test</artifactId>
+            <artifactId>spring-security-test</artifactId> <!-- Utilidades para probar la seguridad. -->
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
+            <artifactId>h2</artifactId> <!-- Base de datos en memoria para "mvn test" (sin Docker). -->
             <scope>test</scope>
         </dependency>
     </dependencies>
     <build>
         <plugins>
+            <!-- Plugin que agrega "mvn spring-boot:run" y empaqueta el .jar ejecutable. -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
