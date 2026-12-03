@@ -16,8 +16,8 @@ spring: # Configuracion de Spring Boot.
 # En produccion se reemplaza con la variable de entorno JWT_SECRET (Base64, minimo 32 bytes).
 jwt: # Bloque propio, lo lee JwtService.
   secret: ${JWT_SECRET:/OIXm/3Nk1Zqn0Ha7Do4V8lJIHKxgZoqPeOqW9o/hp7F97HuN+s+LUphxnJS1LW5A+c5xSLTUOzzKQltcszN8Q==} # Clave de firma HS256 en Base64.
-  # Token de acceso: 1 hora. Se envia en cada peticion (Authorization: Bearer ...).
-  expiration-ms: ${JWT_EXPIRATION_MS:3600000} # 3.600.000 ms = 1 hora.
+  # Token de acceso: 24 horas. Se envia en cada peticion (Authorization: Bearer ...).
+  expiration-ms: ${JWT_EXPIRATION_MS:86400000} # 86.400.000 ms = 24 horas.
   # Token de renovacion: 7 dias. Solo sirve en POST /api/auth/refresh para pedir un token nuevo.
   refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000} # 604.800.000 ms = 7 dias.
 

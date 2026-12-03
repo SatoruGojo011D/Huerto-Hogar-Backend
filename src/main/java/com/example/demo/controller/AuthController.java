@@ -61,7 +61,11 @@ public class AuthController { // Inicio del controlador.
 
     @PostMapping("/registro") // POST /api/auth/registro.
     @ResponseStatus(HttpStatus.CREATED) // Responde 201 Created.
-    @Operation(summary = "Registrar un cliente", description = "Crea una cuenta con rol USER. El correo será su usuario de login.") // Swagger.
+    @Operation(summary = "Crear cuenta de cliente (registro público)", // Swagger.
+            description = "Público, no necesita token. Crea una cuenta con rol USER; el correo será su usuario de login. " // Descripcion...
+                    + "Para crear usuarios con rol ADMIN se usa POST /api/usuarios (solo administradores).") // ...con la diferencia con el admin.
+    @Tag(name = "Autenticación") // Aparece en el grupo "Autenticación"...
+    @Tag(name = "Usuarios") // ...y tambien en "Usuarios", junto a la cuenta propia.
     public UsuarioResponse registrar(@Valid @RequestBody RegistroRequest datos) { // Recibe y valida el registro.
         return usuarioService.registrar(datos); // Crea el cliente y devuelve su perfil.
     } // Fin de registrar.

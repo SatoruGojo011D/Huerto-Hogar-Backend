@@ -50,6 +50,16 @@ public class PedidoController { // Inicio del controlador.
         return pedidoService.misPedidos(authentication.getName()); // Sus pedidos.
     } // Fin de misPedidos.
 
+    @GetMapping("/boleta/{codigo}") // GET /api/pedidos/boleta/HH-12345 (cualquier usuario con token).
+    @SecurityRequirement(name = "bearerAuth") // Requiere token.
+    @Operation(summary = "Detalle de la boleta por código", // Swagger.
+            description = "Devuelve la boleta completa (cliente, dirección, productos, IVA, despacho y total). El cliente solo ve sus propias boletas; el admin ve cualquiera. Una boleta ajena responde 404.") // Descripcion.
+    public PedidoResponse boleta(@PathVariable String codigo, Authentication authentication) { // Codigo de la URL y usuario del token.
+        boolean esAdmin = authentication.getAuthorities().stream() // Revisa los roles del token...
+                .anyMatch(rol -> rol.getAuthority().equals("ROLE_ADMIN")); // ...true si es administrador.
+        return pedidoService.boleta(codigo, authentication.getName(), esAdmin); // Boleta propia (o cualquiera si es admin).
+    } // Fin de boleta.
+
     @GetMapping // GET /api/pedidos (solo ADMIN).
     @SecurityRequirement(name = "bearerAuth") // Requiere token.
     @Operation(summary = "Listar todos los pedidos (ADMIN)") // Swagger.

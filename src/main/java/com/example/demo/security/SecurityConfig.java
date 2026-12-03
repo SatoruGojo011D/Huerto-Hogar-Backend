@@ -82,6 +82,7 @@ public class SecurityConfig { // Inicio de la clase.
                         .requestMatchers(HttpMethod.POST, "/api/pedidos").permitAll() // Crear un pedido: publico.
                         .requestMatchers(HttpMethod.GET, "/api/pedidos/seguimiento/**").permitAll() // Seguimiento por codigo: publico.
                         .requestMatchers(HttpMethod.GET, "/api/pedidos/mis-pedidos").authenticated() // Mis pedidos: cualquier usuario con token.
+                        .requestMatchers(HttpMethod.GET, "/api/pedidos/boleta/**").authenticated() // Detalle de boleta: con token (PedidoService revisa que sea propia o de admin).
                         .requestMatchers("/api/pedidos/**", "/api/reportes/**").hasRole("ADMIN") // Resto de pedidos y reportes: solo ADMIN.
                         // Usuarios: el perfil propio es de cualquier usuario con token; administrar usuarios es ADMIN.
                         .requestMatchers("/api/usuarios/me").authenticated() // Mi perfil: cualquier usuario con token.

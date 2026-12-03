@@ -27,7 +27,7 @@ public class JwtService { // Inicio de la clase.
     private final long refreshExpirationMs; // Duracion del token de renovacion en milisegundos.
 
     public JwtService(@Value("${jwt.secret}") String secret, // Lee jwt.secret de application.yml.
-                      @Value("${jwt.expiration-ms}") long expirationMs, // Lee jwt.expiration-ms (1 hora).
+                      @Value("${jwt.expiration-ms}") long expirationMs, // Lee jwt.expiration-ms (24 horas).
                       @Value("${jwt.refresh-expiration-ms}") long refreshExpirationMs) { // Lee jwt.refresh-expiration-ms (7 dias).
         this.secretKey = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret)); // Convierte el texto Base64 en una clave HMAC-SHA.
         this.expirationMs = expirationMs; // Guarda la duracion del acceso.

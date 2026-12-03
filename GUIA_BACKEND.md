@@ -79,7 +79,7 @@ Huerto-Hogar-Backend/
     │       │   ├── PedidoService.java
     │       │   └── UsuarioService.java
     │       ├── controller/              → Endpoints REST
-    │       │   ├── AuthController.java, UsuarioController.java
+    │       │   ├── AuthController.java, UsuarioController.java, AdminUsuarioController.java
     │       │   ├── ProductoController.java, CategoriaController.java
     │       │   └── PedidoController.java, ReporteController.java
     │       ├── security/                → JWT y reglas de acceso
@@ -158,6 +158,15 @@ Huerto-Hogar-Backend/
 
 **Swagger:** http://localhost:8080/swagger-ui.html (ver la sección 11).
 
+En el selector **Select a definition** (arriba a la derecha) se eligen las vistas por rol, definidas en `config/OpenApiConfig.java` con las mismas reglas de `SecurityConfig`:
+
+| Vista | Qué muestra | Endpoints |
+|---|---|---|
+| **1. API completa** | Todos los endpoints | 30 |
+| **2. Público (sin token)** | Login, registro, refresh, ver el catálogo, comprar y el seguimiento | 9 |
+| **3. Cliente (rol USER)** | Lo público más lo de su cuenta: `/api/auth/me`, mi perfil, mis pedidos y el detalle de sus boletas | 14 |
+| **4. Administrador (rol ADMIN)** | La autenticación más lo exclusivo del admin: crear, editar y eliminar productos y categorías, todos los pedidos y sus boletas, usuarios y reportes | 21 |
+
 **Pruebas automáticas** (no necesitan Docker, usan H2):
 ```bash
 mvn test
@@ -203,7 +212,7 @@ Es el archivo de **Maven**: define el proyecto y sus **dependencias**.
 | `spring.jpa.hibernate.ddl-auto` | `update` | Crea o actualiza las tablas a partir de `model/`, **sin borrar datos** |
 | `spring.jpa.open-in-view` | `false` | Cierra la conexión al terminar el service (buena práctica) |
 | `jwt.secret` | Texto Base64 fijo | Clave con la que se **firman** los tokens. Es fija, así los tokens **siguen sirviendo después de reiniciar** |
-| `jwt.expiration-ms` | `3600000` (1 hora) | Duración del token de acceso |
+| `jwt.expiration-ms` | `86400000` (24 horas) | Duración del token de acceso |
 | `jwt.refresh-expiration-ms` | `604800000` (7 días) | Duración del token de renovación |
 | `app.cors-origins` | `http://localhost:5173` | Desde qué páginas el navegador puede llamar a la API |
 | `springdoc.swagger-ui.path` | `/swagger-ui.html` | URL de Swagger |
@@ -254,6 +263,77 @@ public class DemoApplication {
 ### 6.2 Carpeta `model/` — Entidades
 
 Una **entidad** (`@Entity`) es una clase Java que representa una **tabla**; cada objeto es una **fila**. Hibernate crea las tablas automáticamente (`ddl-auto: update`).
+
+**Diagrama entidad-relación** (las 5 tablas de MySQL). Las líneas continuas son claves foráneas en MySQL; las punteadas son relaciones que mantiene el backend:
+
+```mermaid
+erDiagram
+    USUARIO ||--o{ PEDIDO : "realiza (usuario_id)"
+    PEDIDO ||--|{ DETALLE_PEDIDO : "contiene (pedido_id)"
+    CATEGORIA ||..o{ PRODUCTO : "agrupa (por nombre)"
+    PRODUCTO ||..o{ DETALLE_PEDIDO : "se vende en (producto_id)"
+
+    USUARIO {
+        bigint id PK
+        varchar username UK
+        varchar password
+        enum rol
+        varchar nombre
+        varchar correo UK
+        varchar telefono
+        varchar direccion
+        datetime fecha_registro
+    }
+    CATEGORIA {
+        bigint id PK
+        varchar nombre UK
+        varchar descripcion
+    }
+    PRODUCTO {
+        bigint id PK
+        varchar nombre
+        varchar categoria
+        double precio
+        int descuento
+        int stock
+        varchar unidad
+        varchar origen
+        varchar descripcion
+        varchar practicas
+        varchar impacto
+        varchar imagen_url
+    }
+    PEDIDO {
+        bigint id PK
+        varchar codigo UK
+        datetime fecha
+        varchar fecha_entrega
+        int estado
+        bigint usuario_id FK
+        varchar cliente_nombre
+        varchar cliente_correo
+        varchar calle
+        varchar departamento
+        varchar region
+        varchar comuna
+        varchar indicaciones
+        bigint subtotal
+        bigint iva
+        bigint despacho
+        bigint total
+    }
+    DETALLE_PEDIDO {
+        bigint id PK
+        bigint pedido_id FK
+        bigint producto_id
+        varchar nombre
+        varchar imagen_url
+        bigint precio_original
+        bigint precio_unitario
+        int cantidad
+        bigint subtotal
+    }
+```
 
 #### `Usuario.java` — tabla `usuario`
 
@@ -396,7 +476,7 @@ Sus métodos llevan **`@Transactional`**: si algo falla a mitad de camino (por e
                                                               ▼
                                                         ProductoController → CatalogoService
 
-3. RENOVACIÓN (cuando el token de acceso vence, a la hora)
+3. RENOVACIÓN (cuando el token de acceso vence, a las 24 horas)
    Frontend ──POST /api/auth/refresh {refreshToken}──▶ AuthController
                                                         │ valida que sea de tipo "refresh"
                                                         │ vuelve a leer el rol desde MySQL
@@ -418,7 +498,7 @@ Un **JSON Web Token** es un texto con tres partes separadas por puntos: `encabez
 
 | | Token de acceso (`access`) | Token de renovación (`refresh`) |
 |---|---|---|
-| Duración | 1 hora | 7 días |
+| Duración | 24 horas | 7 días |
 | Lleva el rol | Sí | No |
 | Para qué sirve | Se envía en cada petición (`Authorization: Bearer ...`) | Solo para `POST /api/auth/refresh` |
 | Si se usa en el lugar equivocado | `/refresh` lo rechaza con 401 | `JwtFilter` lo ignora y la ruta protegida responde 401 |
@@ -507,16 +587,26 @@ Los controladores son **delgados**: reciben, validan y llaman al service. Las re
 | POST | `/` | Opcional | 201 `PedidoResponse` / 409 si falta stock / 404 si un producto no existe |
 | GET | `/seguimiento/{codigo}` | No | 200 `SeguimientoResponse` / 404 |
 | GET | `/mis-pedidos` | Cualquier rol | 200 pedidos del usuario |
+| GET | `/boleta/{codigo}` | Cualquier rol | 200 boleta completa (cliente, dirección, productos y montos). El cliente solo ve las suyas; una boleta ajena da 404. El admin ve cualquiera |
 | GET | `/` | ADMIN | 200 todos los pedidos |
 | GET | `/{id}` | ADMIN | 200 / 404 |
 | PUT | `/{id}/estado` | ADMIN | 200 (cuerpo `{"estado": 1..4}`) |
 
-#### `UsuarioController` — `/api/usuarios`
+#### `UsuarioController` — `/api/usuarios/me` (grupo "Usuarios" en Swagger)
+
+La cuenta propia del usuario que inició sesión, de cualquier rol.
 
 | Método | Ruta | Token | Respuesta |
 |---|---|---|---|
 | GET | `/me` | Cualquier rol | 200 mi perfil |
 | PUT | `/me` | Cualquier rol | 200 / 400 si la contraseña actual no coincide |
+
+#### `AdminUsuarioController` — `/api/usuarios` (grupo "Administración de usuarios" en Swagger)
+
+La gestión de cuentas y roles desde el panel, solo para ADMIN. Usa las mismas rutas `/api/usuarios`; se separó en su propio controlador para que en Swagger no se mezcle con la cuenta propia.
+
+| Método | Ruta | Token | Respuesta |
+|---|---|---|---|
 | GET | `/` | ADMIN | 200 lista (sin contraseñas) |
 | GET | `/{id}` | ADMIN | 200 / 404 |
 | GET | `/{id}/pedidos` | ADMIN | 200 historial de compras |
@@ -649,7 +739,7 @@ curl -X POST http://localhost:8080/api/auth/refresh \
 | `Communications link failure` al arrancar | MySQL no está corriendo | Abrir Docker Desktop y ejecutar `docker compose up -d` |
 | `Port 8080 was already in use` | Ya hay otro backend corriendo | Detener el otro proceso |
 | Login responde 401 | Usuario o contraseña incorrectos | Usar `admin` / `admin123` o `cliente@gmail.com` / `cliente123` |
-| Endpoint protegido responde 401 | Falta el token, no empieza con `Bearer `, venció (1 h) o es un refreshToken | Volver a iniciar sesión o usar `/api/auth/refresh` |
+| Endpoint protegido responde 401 | Falta el token, no empieza con `Bearer `, venció (24 h) o es un refreshToken | Volver a iniciar sesión o usar `/api/auth/refresh` |
 | Endpoint protegido responde 403 | El token es de rol `USER` y la ruta exige `ADMIN` | Usar un token de `admin` |
 | 400 con `"campos"` | Los datos no cumplen las validaciones | Leer el mensaje de cada campo |
 | 409 al comprar | No hay stock suficiente | Revisar el stock del producto |
@@ -699,8 +789,8 @@ public ProductoController(CatalogoService catalogo) {
 | Service | Qué hace | Quién lo usa |
 |---|---|---|
 | `CatalogoService` | Productos y categorías | `ProductoController`, `CategoriaController`, `ProductoInitializer` |
-| `PedidoService` | Checkout, seguimiento, estados y reportes | `PedidoController`, `ReporteController`, `UsuarioController` (historial) |
-| `UsuarioService` | Registro, perfil y administración de usuarios | `AuthController`, `UsuarioController` |
+| `PedidoService` | Checkout, seguimiento, estados y reportes | `PedidoController`, `ReporteController`, `AdminUsuarioController` (historial) |
+| `UsuarioService` | Registro, perfil y administración de usuarios | `AuthController`, `UsuarioController`, `AdminUsuarioController` |
 
 Además, en `security/` hay dos clases marcadas con `@Service` que no son de negocio, sino de seguridad: `JwtService` (tokens) y `CustomUserDetailsService` (busca usuarios para el login).
 
@@ -801,7 +891,7 @@ Para usar un endpoint: se abre, se hace clic en **Try it out**, se completan los
      "token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbiIs...",
      "refreshToken": "eyJhbGciOiJIUzI1NiJ9...",
      "tipo": "Bearer",
-     "expiraEnSegundos": 3600,
+     "expiraEnSegundos": 86400,
      "username": "admin",
      "rol": "ADMIN",
      "usuario": { "id": 1, "username": "admin", "nombre": "Administrador HuertoHogar", "rol": "ADMIN", "...": "..." }
@@ -895,7 +985,7 @@ Para usar un endpoint: se abre, se hace clic en **Try it out**, se completan los
 | Código | Causa | Solución |
 |---|---|---|
 | **401** en el login | Usuario o contraseña incorrectos | `admin` / `admin123` |
-| **401** al crear, editar o eliminar | No se hizo **Authorize**, se pegó "Bearer " delante, el token venció (1 h) o se pegó el `refreshToken` | Repetir los Pasos 1 y 2 |
+| **401** al crear, editar o eliminar | No se hizo **Authorize**, se pegó "Bearer " delante, el token venció (24 h) o se pegó el `refreshToken` | Repetir los Pasos 1 y 2 |
 | **403** al crear, editar o eliminar | El token es de `cliente@gmail.com` (rol USER) | Repetir con `admin` |
 | **400** con `"campos"` | Falta un campo obligatorio o un valor no es válido (precio negativo, descuento > 90...) | Leer el mensaje de cada campo |
 | **400** "El formato de los datos enviados no es válido." | JSON mal escrito (falta una coma o una comilla) | Revisar el Request body |
@@ -942,7 +1032,7 @@ Todo cliente que se registra en la tienda (`POST /api/auth/registro`) recibe **s
        .subject(username)            // "cliente@gmail.com"
        .claim("tipo", "access")      // tipo de token
        .issuedAt(ahora)
-       .expiration(ahora + 1 hora)
+       .expiration(ahora + 24 horas)
        .claim("rol", "USER")         // solo en el token de acceso
        .signWith(secretKey)          // firma HS256 con jwt.secret
        .compact();
@@ -970,7 +1060,7 @@ Todo cliente que se registra en la tienda (`POST /api/auth/registro`) recibe **s
      "token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJjbGllbnRlQGdtYWlsLmNvbSIs...",
      "refreshToken": "eyJhbGciOiJIUzI1NiJ9...",
      "tipo": "Bearer",
-     "expiraEnSegundos": 3600,
+     "expiraEnSegundos": 86400,
      "username": "cliente@gmail.com",
      "rol": "USER",
      "usuario": { "nombre": "Juan Pérez", "correo": "cliente@gmail.com", "rol": "USER", "...": "..." }
@@ -994,7 +1084,7 @@ Un JWT está **firmado**, no cifrado: su contenido se puede leer. En **https://j
 }
 ```
 - `sub`: el dueño del token. `tipo`: `access`. `rol`: su rol.
-- `iat` / `exp`: creación y vencimiento (**1 hora** después), en segundos.
+- `iat` / `exp`: creación y vencimiento (**24 horas** después), en segundos.
 
 > Cualquiera puede **leer** el token, pero nadie puede **cambiarlo** (por ejemplo, poner `"rol": "ADMIN"`): la firma dejaría de coincidir y el backend respondería 401.
 
@@ -1031,7 +1121,7 @@ El **403** demuestra que el token **es válido** (si no, sería 401) pero que su
 
 **Paso 7 — Renovar el token (opcional)**
 
-Cuando el token de acceso vence (1 hora), no hace falta volver a escribir la contraseña:
+Cuando el token de acceso vence (24 horas), no hace falta volver a escribir la contraseña:
 1. **`POST /api/auth/refresh`** con `{"refreshToken": "<el refreshToken del login>"}`.
 2. Responde **200** con un `token` y un `refreshToken` nuevos. El rol se vuelve a leer de la base de datos, así que si un admin le cambió el rol al usuario, el nuevo token ya trae el rol actualizado.
 
@@ -1127,7 +1217,7 @@ Luego hay una función por cada endpoint del backend:
 | `getProductos`, `createProducto`, `updateProducto`, `deleteProducto` | `/api/productos` | `ProductoController` |
 | `getCategorias`, `createCategoria`, `updateCategoria`, `deleteCategoria` | `/api/categorias` | `CategoriaController` |
 | `createPedido`, `getSeguimiento`, `getMisPedidos`, `getPedidos`, `updateEstadoPedido` | `/api/pedidos` | `PedidoController` |
-| `updateMiPerfil`, `getUsuarios`, `getUsuario`, `createUsuario`, `updateUsuario`, `deleteUsuario`, `getHistorialUsuario` | `/api/usuarios` | `UsuarioController` |
+| `updateMiPerfil`, `getUsuarios`, `getUsuario`, `createUsuario`, `updateUsuario`, `deleteUsuario`, `getHistorialUsuario` | `/api/usuarios` | `UsuarioController` (`/me`) y `AdminUsuarioController` (el resto) |
 | `getResumenVentas` | `GET /api/reportes/resumen` | `ReporteController` |
 
 Además, `toCatalogProduct` y `toOrder` traducen el JSON del backend (`nombre`, `precio`...) al formato que usan los componentes de la tienda, y `saveAuth` guarda el `token` y el `refreshToken` del login en `localStorage`.
@@ -1311,7 +1401,7 @@ Swagger ◀────────────── 201 Created + producto con
 
 | Respuesta | Causa | Solución |
 |---|---|---|
-| **401** `"Debes iniciar sesión o tu sesión expiró."` | No se hizo **Authorize**, se pegó "Bearer " delante, se pegó el `refreshToken` o el token venció (1 hora) | Repetir los Pasos 1 y 2 |
+| **401** `"Debes iniciar sesión o tu sesión expiró."` | No se hizo **Authorize**, se pegó "Bearer " delante, se pegó el `refreshToken` o el token venció (24 horas) | Repetir los Pasos 1 y 2 |
 | **403** `"No tienes permisos para realizar esta acción."` | El token es de `cliente@gmail.com` (rol USER) | Iniciar sesión con `admin` |
 | **400** con `"campos"`, por ejemplo `{"campos": {"precio": "El precio no puede ser negativo."}}` | Falta un campo obligatorio o un valor no cumple la regla | Corregir el campo que indica el mensaje |
 | **400** `"El formato de los datos enviados no es válido."` | JSON mal escrito (falta una coma o una comilla, o hay texto en `precio`) | Revisar el Request body |
@@ -1973,7 +2063,7 @@ El orden importa: si se intenta borrar primero la categoría, responde **409** "
 
 | Parte | Dónde |
 |---|---|
-| **Backend** | `controller/UsuarioController.java` + `service/UsuarioService.java`, rutas `/api/usuarios` |
+| **Backend** | `controller/AdminUsuarioController.java` + `service/UsuarioService.java`, rutas `/api/usuarios` (grupo "Administración de usuarios" en Swagger) |
 | **Frontend** | Panel `/admin/usuarios` (`AdminUsersPage`), `/admin/usuarios/nuevo` y `/admin/usuarios/editar` (`AdminUserFormPage`), `/admin/usuarios/historial` (`AdminUserHistoryPage`) |
 
 **Endpoints de gestión de usuarios** (todos requieren token de **ADMIN**, salvo `/me`):
@@ -2018,7 +2108,7 @@ El orden importa: si se intenta borrar primero la categoría, responde **409** "
 
 **Paso 3 — Crear el usuario (`POST /api/usuarios`)**
 
-1. Grupo **Usuarios** → **`POST /api/usuarios`** → **Try it out**.
+1. Grupo **Administración de usuarios** → **`POST /api/usuarios`** → **Try it out**.
 2. **Request body**:
    ```json
    {
@@ -2112,7 +2202,7 @@ Con el frontend corriendo, entrar como `admin` y abrir **http://localhost:5173/a
 POST /api/usuarios + Authorization: Bearer <token admin>
    → JwtFilter: token válido, ROLE_ADMIN
    → SecurityConfig: "/api/usuarios/**" hasRole("ADMIN") ✔
-   → UsuarioController.crear(@Valid UsuarioAdminRequest)     ← valida nombre, correo, teléfono, rol (400 si falla)
+   → AdminUsuarioController.crear(@Valid UsuarioAdminRequest)     ← valida nombre, correo, teléfono, rol (400 si falla)
    → UsuarioService.crear(datos)
         normalizarCorreo → "maria.gonzalez@gmail.com"
         validarCorreoLibre → ¿ya existe? → 409
@@ -2795,7 +2885,7 @@ Resultado:
 { "sub": "admin", "tipo": "access", "iat": 1795524554, "exp": 1795528154, "rol": "ADMIN" }
 ```
 
-> **Cuidado:** el token da acceso a la cuenta mientras no venza (1 hora). Se puede copiar para pruebas locales, pero no se debe compartir ni subir a GitHub.
+> **Cuidado:** el token da acceso a la cuenta mientras no venza (24 horas). Se puede copiar para pruebas locales, pero no se debe compartir ni subir a GitHub.
 
 **Archivos que participan**
 
@@ -2807,3 +2897,408 @@ Resultado:
 | Frontend `src/js/api.js` → `request`, `send` | Lo pone en el header `Authorization: Bearer ...` del `fetch` |
 | Backend `security/JwtFilter.java` | Lo saca del header con `substring(7)` y lo valida |
 | Backend `controller/AuthController.java` | Lo crea en `/login` y `/refresh` |
+
+---
+
+### Pregunta: ¿Cómo se crea una compra desde Swagger?
+
+**Respuesta:**
+
+Una compra es un **pedido**, y se crea con **`POST /api/pedidos`**. Es un endpoint **público**: se puede comprar sin cuenta. Si se autoriza con el token de un cliente, el pedido queda **asociado a su cuenta** y aparece en "Mis pedidos".
+
+Lo importante: **solo se envían el id del producto y la cantidad**. El backend (`PedidoService`) pone el precio desde la base de datos, aplica el descuento, calcula el IVA (19 %) y el despacho ($2.990, gratis desde $25.000 de neto), descuenta el stock y genera el código `HH-NNNNN`.
+
+**Paso 1 — Ver el id y el stock de un producto**
+
+1. Grupo **Productos** → **`GET /api/productos`** → **Try it out** → **Execute**.
+2. Anotar el **`id`** y el **`stock`** del producto que se va a comprar. Ejemplo: Manzanas Fuji → `"id": 1`, `"precio": 1200`, `"descuento": 10`, `"stock": 32`.
+
+**Paso 2 — Iniciar sesión como cliente (opcional, recomendado)**
+
+1. **`POST /api/auth/login`** con:
+   ```json
+   { "username": "cliente@gmail.com", "password": "cliente123" }
+   ```
+2. Copiar el **`token`** → **Authorize** → pegarlo (sin "Bearer ") → **Authorize** → **Close**.
+
+Si se omite este paso, la compra se registra **sin cuenta** (`usuarioId: null`).
+
+**Paso 3 — Crear la compra**
+
+1. Grupo **Pedidos** → **`POST /api/pedidos`** → **Try it out**.
+2. **Request body**:
+   ```json
+   {
+     "items": [
+       { "productoId": 1, "cantidad": 2 }
+     ],
+     "nombre": "Juan",
+     "apellidos": "Pérez",
+     "correo": "cliente@gmail.com",
+     "calle": "Av. Las Flores 123",
+     "departamento": "",
+     "region": "Región Metropolitana de Santiago",
+     "comuna": "Santiago",
+     "indicaciones": "Dejar en conserjería",
+     "fechaEntrega": "2026-12-15"
+   }
+   ```
+   | Campo | ¿Obligatorio? | Detalle |
+   |---|---|---|
+   | `items` | **Sí** | Lista de `{productoId, cantidad}`; al menos uno. Cantidad de 1 a 100 |
+   | `nombre`, `apellidos`, `correo` | **Sí** | Datos del cliente |
+   | `calle`, `region`, `comuna` | **Sí** | Dirección de despacho |
+   | `departamento`, `indicaciones`, `fechaEntrega` | No | Pueden ir vacíos |
+
+   Para comprar varios productos se agregan más elementos a `items`, por ejemplo `[{ "productoId": 1, "cantidad": 2 }, { "productoId": 7, "cantidad": 1 }]`.
+3. **Execute**. Respuesta **201 Created**:
+   ```json
+   {
+     "id": 5,
+     "codigo": "HH-48213",
+     "estado": 1,
+     "estadoNombre": "Confirmado",
+     "usuarioId": 2,
+     "clienteNombre": "Juan Pérez",
+     "items": [
+       { "productoId": 1, "nombre": "Manzanas Fuji", "precioOriginal": 1200, "precioUnitario": 1080, "cantidad": 2, "subtotal": 2160 }
+     ],
+     "subtotal": 2160,
+     "iva": 410,
+     "despacho": 2990,
+     "total": 5560,
+     "...": "..."
+   }
+   ```
+   - `precioUnitario` 1080 = $1.200 con 10 % de descuento.
+   - `iva` 410 = 19 % de 2160 (redondeado). `despacho` 2990 porque el neto es menor que $25.000.
+   - Anotar el **`codigo`** (en el ejemplo `HH-48213`; cada compra recibe uno distinto).
+
+**Paso 4 — Comprobar el resultado**
+
+| Comprobación | Dónde | Resultado esperado |
+|---|---|---|
+| El stock bajó | `GET /api/productos/1` | `"stock"` bajó en 2 (de 32 a 30) |
+| La boleta | `GET /api/pedidos/boleta/{codigo}` (con el token del cliente) | 200 con los productos y montos |
+| Mis pedidos | `GET /api/pedidos/mis-pedidos` (con el token del cliente) | El pedido nuevo aparece primero |
+| El seguimiento | `GET /api/pedidos/seguimiento/{codigo}` (público) | `"estadoNombre": "Confirmado"` |
+| En la web | http://localhost:5173/seguimiento → escribir el código → **Rastrear** | Etapa 1 "Confirmado" marcada |
+| En el panel | `/admin/ordenes` (como admin) | El pedido aparece en la lista y se puede ver su boleta |
+
+**Si algo falla**
+
+| Respuesta | Causa | Solución |
+|---|---|---|
+| **409** `"Stock insuficiente para Manzanas Fuji: quedan N."` | Se pidió más de lo que hay | Pedir una cantidad menor o igual al stock. No se guarda nada ni se descuenta stock |
+| **404** `"Uno de los productos del carrito ya no existe."` | El `productoId` no existe | Revisar el id con `GET /api/productos` |
+| **400** con `"campos"` | Falta un dato obligatorio, el correo no es válido o la cantidad es 0 o mayor que 100 | Corregir según el mensaje |
+| **400** `"El formato de los datos enviados no es válido."` | JSON mal escrito | Revisar comas y comillas |
+| `usuarioId` es `null` | No se hizo **Authorize** | Es una compra sin cuenta; para asociarla, hacer el Paso 2 |
+
+**¿Qué pasa por dentro?**
+
+```
+POST /api/pedidos  {items: [{productoId: 1, cantidad: 2}], ...}
+   → PedidoController.crear(@Valid PedidoRequest)          ← valida los campos (400)
+   → PedidoService.crear(datos, usuario del token o null)  ← @Transactional: todo o nada
+        por cada producto: findByIdParaActualizar (bloquea la fila)
+                           ¿cantidad > stock? → 409
+                           stock = stock - cantidad
+                           precio con descuento desde la BD
+        IVA 19 %, despacho, total, código HH-NNNNN
+        INSERT pedido + detalle_pedido (MySQL)
+   ← 201 PedidoResponse
+```
+
+---
+
+### Pregunta: ¿Dónde se crea el JSON Web Token (JWT)?
+
+**Respuesta:**
+
+El token se **crea** en **`security/JwtService.java`**, en el método **`construir`**. Se **pide** desde **`controller/AuthController.java`**, en el método **`emitirTokens`**, cada vez que alguien inicia sesión (`POST /api/auth/login`) o renueva el token (`POST /api/auth/refresh`).
+
+```
+POST /api/auth/login {username, password}
+   → AuthController.login()           comprueba la contraseña con AuthenticationManager (BCrypt)
+   → AuthController.emitirTokens()     pide los dos tokens
+       → JwtService.generateToken(username, rol)       token de ACCESO (24 h, con el rol)
+       → JwtService.generateRefreshToken(username)     token de RENOVACIÓN (7 días, sin rol)
+           → JwtService.construir(...)                 ← AQUÍ SE CREA Y SE FIRMA EL JWT
+   ← {token, refreshToken, rol, usuario, ...}
+```
+
+**1. La clave con la que se firma: el constructor de `JwtService`**
+
+```java
+public JwtService(@Value("${jwt.secret}") String secret,                       // lee la clave de application.yml
+                  @Value("${jwt.expiration-ms}") long expirationMs,            // 24 horas
+                  @Value("${jwt.refresh-expiration-ms}") long refreshExpirationMs) { // 7 días
+    this.secretKey = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));       // texto Base64 → clave HMAC-SHA256
+    ...
+}
+```
+
+**2. Dónde se arma y se firma: `JwtService.construir`**
+
+```java
+private String construir(String username, String tipo, long duracionMs, String rol) {
+    Date ahora = new Date();
+    var builder = Jwts.builder()                              // empieza a construir el token
+            .subject(username)                                // "sub": dueño del token (ej. "admin")
+            .claim("tipo", tipo)                              // "tipo": "access" o "refresh"
+            .issuedAt(ahora)                                  // "iat": cuándo se creó
+            .expiration(new Date(ahora.getTime() + duracionMs)); // "exp": cuándo vence
+    if (rol != null) builder.claim("rol", rol);               // "rol": solo en el token de acceso
+    return builder.signWith(secretKey).compact();             // FIRMA con HS256 y lo convierte en texto
+}
+```
+
+- `Jwts.builder()` es de la librería **JJWT 0.12.6** (en el `pom.xml`).
+- `.signWith(secretKey)` calcula la **firma** con la clave secreta. Si alguien modifica el token, la firma deja de coincidir.
+- `.compact()` produce el texto final: `encabezado.contenido.firma` (`eyJhbGciOi...`).
+
+**3. Los dos métodos que lo usan**
+
+```java
+public String generateToken(String username, String rol) {            // token de acceso
+    return construir(username, TIPO_ACCESS, expirationMs, rol);
+}
+
+public String generateRefreshToken(String username) {                  // token de renovación
+    return construir(username, TIPO_REFRESH, refreshExpirationMs, null);
+}
+```
+
+**4. Quién los pide: `AuthController.emitirTokens`**
+
+```java
+private AuthResponse emitirTokens(Usuario usuario) {
+    String rol = usuario.getRol().name();                               // "ADMIN" o "USER", desde MySQL
+    return new AuthResponse(
+            jwtService.generateToken(usuario.getUsername(), rol),       // ← crea el token de acceso
+            jwtService.generateRefreshToken(usuario.getUsername()),     // ← crea el de renovación
+            "Bearer", jwtService.getExpirationSeconds(), usuario.getUsername(), rol, UsuarioResponse.de(usuario));
+}
+```
+
+Lo llaman `login()` (después de comprobar usuario y contraseña) y `refresh()` (después de validar el token de renovación).
+
+**El token que se obtiene** (contenido visible en https://jwt.io):
+```json
+{ "sub": "admin", "tipo": "access", "iat": 1796140800, "exp": 1796227200, "rol": "ADMIN" }
+```
+
+**Dónde se valida después** (no se crea, solo se lee): `JwtService.parse()` comprueba la firma y el vencimiento, y lo usa `JwtFilter` en cada petición.
+
+| Archivo | Papel |
+|---|---|
+| `application.yml` (`jwt.secret`, `jwt.expiration-ms`, `jwt.refresh-expiration-ms`) | Clave y duraciones |
+| `security/JwtService.java` → `construir` | **Crea y firma** el token |
+| `security/JwtService.java` → `generateToken`, `generateRefreshToken` | Piden un token de acceso o de renovación |
+| `controller/AuthController.java` → `emitirTokens` | Pide los tokens en el login y en el refresh |
+| `security/JwtService.java` → `parse` + `security/JwtFilter.java` | Lo validan en cada petición |
+
+---
+
+### Pregunta: ¿Dónde está la característica que impide iniciar sesión donde no corresponde?
+
+**Respuesta:**
+
+Hay tres controles, y cada uno impide una cosa distinta:
+
+| # | Qué impide | Dónde |
+|---|---|---|
+| 1 | **Entrar con un usuario o una contraseña incorrectos** | Backend: `AuthController.login` + `SecurityConfig.authenticationManager` + `CustomUserDetailsService` |
+| 2 | **Que un cliente entre al panel de administración** | Frontend: `LoginPage` (cada rol va a su vista) y `ProtectedAdmin` en `App.jsx`. Backend: `SecurityConfig` responde 403 |
+| 3 | **Enviar el formulario de login con datos mal escritos** | Frontend: `loginSchema` en `src/js/validation.js` |
+
+---
+
+**1. Backend: solo inicia sesión quien tiene usuario y contraseña correctos**
+
+`controller/AuthController.java`, método `login`:
+```java
+private static final String CREDENCIALES_INVALIDAS = "Usuario o contraseña incorrectos.";
+
+public AuthResponse login(@Valid @RequestBody LoginRequest datos) {
+    Authentication auth;
+    try {
+        auth = authenticationManager.authenticate(                       // ← comprueba usuario y contraseña
+                new UsernamePasswordAuthenticationToken(datos.username().trim(), datos.password()));
+    } catch (AuthenticationException e) {                                 // usuario inexistente o clave mala
+        throw new ApiException(HttpStatus.UNAUTHORIZED, CREDENCIALES_INVALIDAS);   // → 401, sin token
+    }
+    ...
+    return emitirTokens(usuario);                                         // solo aquí se entrega el token
+}
+```
+
+`security/SecurityConfig.java`, el `AuthenticationManager` que hace la comprobación:
+```java
+@Bean
+public AuthenticationManager authenticationManager() {
+    DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
+    authProvider.setUserDetailsService(userDetailsService);   // busca al usuario en MySQL
+    authProvider.setPasswordEncoder(passwordEncoder());       // compara la contraseña con BCrypt
+    return new ProviderManager(authProvider);
+}
+```
+
+`security/CustomUserDetailsService.java` busca al usuario por usuario o correo; si no existe, lanza `UsernameNotFoundException`.
+
+Puntos clave:
+- **Sin contraseña correcta no hay token**, y sin token no se puede usar ningún endpoint protegido (401).
+- La contraseña se compara contra el **hash BCrypt**; la contraseña real nunca se guarda.
+- **El mismo mensaje y el mismo 401** si el usuario no existe o si la contraseña es incorrecta: así no se puede adivinar qué usuarios existen. Lo comprueba la prueba `loginRespondeIgualSiElUsuarioNoExisteOSiLaClaveEsIncorrecta`.
+- El **rol** del token sale de la base de datos, no de lo que envía el usuario: nadie puede iniciar sesión "como admin" si su cuenta es de cliente.
+
+**2. Cada rol entra solo a su parte del sitio**
+
+Frontend, `src/pages/LoginPage.jsx`: después del login, el rol que devolvió el backend decide a dónde va:
+```js
+const session = await login(email.trim(), password)    // POST /api/auth/login
+onNavigate(session.rol === 'admin' ? '/admin' : '/')   // ADMIN → panel; cliente → tienda
+```
+
+Frontend, `src/App.jsx` → `ProtectedAdmin`: si un cliente escribe `/admin` en la URL, se le pregunta el rol al backend (`GET /api/auth/me`) y se muestra la pantalla **"Acceso restringido"** (ver la pregunta "Que el usuario no entre como admin por la URL").
+
+Backend, `security/SecurityConfig.java`: aunque alguien se salte el frontend, los endpoints del panel tienen `hasRole("ADMIN")` y responden **403** a un token de cliente.
+
+**3. Frontend: el formulario no se envía con datos inválidos**
+
+`src/js/validation.js` → `loginSchema` (Yup + React Hook Form):
+```js
+export const loginSchema = yup.object({
+  email: yup.string().trim().required('Ingresa tu correo o usuario.')
+    .test('correo-o-usuario', 'Ingresa un correo @gmail.com o @hotmail.com, o tu usuario.', ...),
+  password: yup.string().required('La contraseña es obligatoria.').min(8, ...),
+})
+```
+Si los campos están vacíos o mal escritos, el mensaje aparece bajo el campo y **no se llama al backend**. Es solo comodidad: la seguridad real es el punto 1.
+
+---
+
+**Cómo probarlo**
+
+| Prueba | Resultado |
+|---|---|
+| Login con `admin` / `clavemala1` | 401 "Usuario o contraseña incorrectos." (en la web, el mensaje en rojo) |
+| Login con `noexiste@gmail.com` / `cualquiera1` | El mismo 401 y el mismo mensaje |
+| Login con `cliente@gmail.com` / `cliente123` | Entra a la tienda (`/`), no al panel |
+| Ese cliente escribe `/admin` | Pantalla "Acceso restringido" |
+| En Swagger, con el token del cliente, `GET /api/usuarios` | 403 |
+
+---
+
+### Pregunta: ¿Cómo se conecta el proyecto a la base de datos?
+
+**Respuesta:**
+
+El backend se conecta a **MySQL 8.4**, que corre en un contenedor de **Docker**. Solo el **backend** habla con la base de datos; el frontend nunca se conecta a MySQL, solo llama a la API REST.
+
+```
+Frontend ──fetch /api──▶ Backend (Spring Boot)
+                           Controller → Service → Repository (JPA)
+                                                     │ Hibernate genera el SQL
+                                                     │ driver JDBC (mysql-connector-j)
+                                                     ▼
+                              localhost:3306 ──▶ contenedor huertohogar-mysql (Docker)
+                                                 base de datos: huertohogar
+```
+
+Intervienen **cinco piezas**:
+
+**1. `docker-compose.yml`: crea la base de datos**
+
+```yaml
+services:
+  mysql:
+    image: mysql:8.4                    # MySQL 8.4
+    container_name: huertohogar-mysql
+    environment:
+      MYSQL_DATABASE: huertohogar       # base que se crea al iniciar
+      MYSQL_USER: huerto                # usuario que usa el backend
+      MYSQL_PASSWORD: huerto123
+    ports:
+      - "3306:3306"                     # MySQL queda disponible en localhost:3306
+    volumes:
+      - mysql_data:/var/lib/mysql       # los datos se guardan aunque se detenga el contenedor
+```
+Se levanta con `docker compose up -d`.
+
+**2. `pom.xml`: las librerías**
+
+| Dependencia | Para qué |
+|---|---|
+| `spring-boot-starter-data-jpa` | JPA + Hibernate: convierte objetos Java en filas y genera el SQL |
+| `mysql-connector-j` | Driver JDBC: el "cable" entre Java y MySQL |
+
+**3. `src/main/resources/application.yml`: los datos de conexión**
+
+```yaml
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/huertohogar?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Santiago}
+    username: ${DB_USER:huerto}
+    password: ${DB_PASSWORD:huerto123}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+```
+
+| Parte | Significado |
+|---|---|
+| `jdbc:mysql://` | Protocolo: JDBC con MySQL |
+| `localhost:3306` | Dónde está MySQL (el puerto que expone Docker) |
+| `/huertohogar` | Nombre de la base de datos |
+| `useSSL=false&allowPublicKeyRetrieval=true` | Permite conectarse a un MySQL local sin certificados |
+| `serverTimezone=America/Santiago` | Zona horaria de Chile |
+| `username` / `password` | Los mismos de `docker-compose.yml` |
+| `ddl-auto: update` | Hibernate **crea o actualiza las tablas solo**, a partir de las entidades, sin borrar datos |
+
+Con estos datos, Spring Boot crea automáticamente el **pool de conexiones** (HikariCP) al arrancar. Si MySQL no está corriendo, el backend no arranca y muestra `Communications link failure`.
+
+**4. `model/`: las entidades (las tablas)**
+
+```java
+@Entity                                                   // esta clase es una tabla
+public class Producto {
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;                                      // columna id (AUTO_INCREMENT)
+    @Column(nullable = false)
+    private String nombre;                                // columna nombre NOT NULL
+    ...
+}
+```
+Por cada `@Entity` (`Usuario`, `Producto`, `Categoria`, `Pedido`, `DetallePedido`) Hibernate crea una tabla. Ver el diagrama entidad-relación en la sección 6.2.
+
+**5. `repository/`: las consultas**
+
+```java
+public interface ProductoRepository extends JpaRepository<Producto, Long> {
+    List<Producto> findByCategoriaIgnoreCase(String categoria);   // SQL generado desde el nombre
+}
+```
+Spring Data crea la implementación automáticamente: `findAll()`, `save()`, `delete()`... se convierten en `SELECT`, `INSERT`, `UPDATE` y `DELETE`. **No se escribe SQL a mano** (salvo un par de `@Query`).
+
+---
+
+**Ejemplo: qué pasa al crear un producto**
+
+```
+POST /api/productos  →  ProductoController.crear()
+                     →  CatalogoService.crearProducto()      (@Transactional)
+                     →  productoRepository.save(producto)
+                     →  Hibernate: INSERT INTO producto (nombre, precio, ...) VALUES (...)
+                     →  JDBC → localhost:3306 → MySQL en Docker
+```
+
+**Cómo comprobar la conexión**
+
+1. `docker ps` → aparece `huertohogar-mysql` con estado `healthy`.
+2. Al arrancar el backend (`mvn spring-boot:run`) aparecen `HikariPool-1 - Start completed` y `Started DemoApplication`.
+3. Crear un producto en Swagger y verlo en la base (por ejemplo con DBeaver o con `docker exec -it huertohogar-mysql mysql -uhuerto -phuerto123 huertohogar`).
+
+**Pruebas automáticas:** `src/test/resources/application.yml` cambia la conexión por **H2 en memoria**, así `mvn test` no necesita Docker.

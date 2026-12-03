@@ -136,6 +136,17 @@ public class PedidoService { // Inicio del servicio.
         return usuario.map(u -> deUsuario(u.getId())).orElse(List.of()); // Sus pedidos, o lista vacia.
     } // Fin de misPedidos.
 
+    // Detalle de la boleta por su codigo. El cliente solo ve sus propias boletas; el admin ve cualquiera.
+    // Si la boleta es de otra persona responde 404 (igual que si no existiera), asi no se puede adivinar que codigos existen.
+    @Transactional(readOnly = true) // Solo lectura.
+    public PedidoResponse boleta(String codigo, String username, boolean esAdmin) { // Codigo, usuario del token y si es admin.
+        Pedido p = pedidoRepository.findByCodigo(codigo.trim().toUpperCase()) // Busca por codigo en mayusculas...
+                .orElseThrow(() -> ApiException.noEncontrado("No encontramos una boleta con ese código.")); // ...o 404.
+        boolean esDueno = p.getUsuario() != null && p.getUsuario().getUsername().equals(username); // ¿La compro este usuario?
+        if (!esAdmin && !esDueno) throw ApiException.noEncontrado("No encontramos una boleta con ese código."); // Ajena: 404.
+        return aRespuesta(p); // Boleta completa: cliente, direccion, productos y montos.
+    } // Fin de boleta.
+
     @Transactional(readOnly = true) // Solo lectura.
     public SeguimientoResponse seguimiento(String codigo) { // Seguimiento publico.
         Pedido p = pedidoRepository.findByCodigo(codigo.trim().toUpperCase()) // Busca por codigo en mayusculas...

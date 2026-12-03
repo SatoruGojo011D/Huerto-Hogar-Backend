@@ -80,7 +80,7 @@ Usan H2 en memoria (no necesitan Docker) y cubren: login y mensaje único ante c
 
 - Contraseñas cifradas con BCrypt.
 - Sesión sin estado (STATELESS): cada petición se autentica con `Authorization: Bearer <token>`.
-- **Token de acceso** (1 hora) con el rol dentro y **token de renovación** (7 días) para `POST /api/auth/refresh`. Al renovar, el rol se vuelve a leer de la base de datos.
+- **Token de acceso** (24 horas) con el rol dentro y **token de renovación** (7 días) para `POST /api/auth/refresh`. Al renovar, el rol se vuelve a leer de la base de datos.
 - La clave de firma viene de `application.yml` (`jwt.secret`), así los tokens siguen siendo válidos después de reiniciar el servidor. En producción se define con la variable `JWT_SECRET`.
 - El login responde lo mismo si el usuario no existe o si la contraseña es incorrecta.
 - Errores en JSON con el mismo formato: `{"error": "mensaje"}` (las validaciones agregan `"campos"`).
@@ -136,6 +136,6 @@ src/main/java/com/example/demo/
 | `DB_URL` | `jdbc:mysql://localhost:3306/huertohogar?...` |
 | `DB_USER` / `DB_PASSWORD` | `huerto` / `huerto123` |
 | `JWT_SECRET` | clave de desarrollo en `application.yml` |
-| `JWT_EXPIRATION_MS` | `3600000` (1 hora) |
+| `JWT_EXPIRATION_MS` | `86400000` (24 horas) |
 | `JWT_REFRESH_EXPIRATION_MS` | `604800000` (7 días) |
 | `CORS_ORIGINS` | `http://localhost:5173` |

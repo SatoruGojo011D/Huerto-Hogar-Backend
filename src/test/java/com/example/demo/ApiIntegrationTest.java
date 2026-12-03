@@ -148,6 +148,41 @@ class ApiIntegrationTest { // Clase de pruebas.
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].items[0].nombre").value("Tomates")); // ...incluye la compra.
     } // Fin de la prueba.
 
+    @Test // Prueba 12.
+    void laBoletaLaVeSuDuenoYElAdminPeroNoOtroCliente() throws Exception { // Detalle de boleta por codigo.
+        Producto p = new Producto(); // Producto de prueba...
+        p.setNombre("Lechugas"); // ...nombre...
+        p.setCategoria("Verduras Orgánicas"); // ...categoria...
+        p.setPrecio(800.0); // ...precio...
+        p.setDescuento(0); // ...sin descuento...
+        p.setStock(10); // ...stock.
+        p = productoRepository.save(p); // Lo guarda.
+
+        String pedido = "{\"items\":[{\"productoId\":" + p.getId() + ",\"cantidad\":2}],\"nombre\":\"Juan\",\"apellidos\":\"Pérez\"," // Pedido de 2 lechugas...
+                + "\"correo\":\"cliente@gmail.com\",\"calle\":\"Av. Las Flores 123\",\"region\":\"Región Metropolitana\",\"comuna\":\"Santiago\"}"; // ...con despacho.
+        String creado = mvc.perform(post("/api/pedidos").header("Authorization", "Bearer " + tokenCliente()) // Compra como cliente...
+                        .contentType(MediaType.APPLICATION_JSON).content(pedido)) // ...
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(); // ...201.
+        String codigo = json.readTree(creado).get("codigo").asText(); // Codigo HH-NNNNN de la boleta.
+
+        mvc.perform(get("/api/pedidos/boleta/" + codigo).header("Authorization", "Bearer " + tokenCliente())) // El dueño la ve...
+                .andExpect(status().isOk()) // ...200...
+                .andExpect(jsonPath("$.codigo").value(codigo)) // ...con su codigo...
+                .andExpect(jsonPath("$.items[0].nombre").value("Lechugas")) // ...sus productos...
+                .andExpect(jsonPath("$.total").isNumber()); // ...y el total.
+        mvc.perform(get("/api/pedidos/boleta/" + codigo.toLowerCase()).header("Authorization", "Bearer " + tokenAdmin())) // El admin la ve (en minusculas tambien)...
+                .andExpect(status().isOk()); // ...200.
+
+        mvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON) // Otro cliente se registra...
+                .content("{\"nombre\":\"Pedro Rojas\",\"correo\":\"pedro.rojas@gmail.com\",\"password\":\"Clave1234\"}")) // ...
+                .andExpect(status().isCreated()); // ...201.
+        String tokenOtro = login("pedro.rojas@gmail.com", "Clave1234").get("token").asText(); // Su token.
+        mvc.perform(get("/api/pedidos/boleta/" + codigo).header("Authorization", "Bearer " + tokenOtro)) // Intenta ver una boleta ajena...
+                .andExpect(status().isNotFound()); // ...404, como si no existiera.
+        mvc.perform(get("/api/pedidos/boleta/" + codigo)) // Sin token...
+                .andExpect(status().isUnauthorized()); // ...401.
+    } // Fin de la prueba.
+
     @Test // Prueba 9.
     void soloAdminVeTodosLosPedidosYUsuarios() throws Exception { // Permisos del panel.
         mvc.perform(get("/api/pedidos").header("Authorization", "Bearer " + tokenCliente())).andExpect(status().isForbidden()); // USER no ve todos los pedidos: 403.
@@ -160,6 +195,30 @@ class ApiIntegrationTest { // Clase de pruebas.
 
     @Test // Prueba 10.
     void swaggerEsPublico() throws Exception { // La documentacion no requiere token.
-        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()); // 200 sin token.
+        mvc.perform(get("/v3/api-docs/1-completa")).andExpect(status().isOk()) // 200 sin token.
+                .andExpect(jsonPath("$.paths['/api/usuarios/me'].get.tags[0]").value("Usuarios")) // Mi perfil va en "Usuarios"...
+                .andExpect(jsonPath("$.paths['/api/auth/registro'].post.tags").value(org.hamcrest.Matchers.hasItem("Usuarios"))) // ...igual que el registro del cliente...
+                .andExpect(jsonPath("$.paths['/api/usuarios'].get.tags[0]").value("Administración de usuarios")); // ...y la gestion, en su grupo aparte.
+    } // Fin de la prueba.
+
+    @Test // Prueba 11.
+    void swaggerSeparaLosEndpointsPorRol() throws Exception { // Cada grupo de Swagger muestra solo lo de su rol.
+        mvc.perform(get("/v3/api-docs/2-publico")).andExpect(status().isOk()) // Grupo publico:
+                .andExpect(jsonPath("$.paths['/api/auth/login'].post").exists()) // tiene el login,
+                .andExpect(jsonPath("$.paths['/api/productos'].get").exists()) // ver productos,
+                .andExpect(jsonPath("$.paths['/api/productos'].post").doesNotExist()) // pero no crear productos,
+                .andExpect(jsonPath("$.paths['/api/usuarios/me']").doesNotExist()); // ni el perfil.
+        mvc.perform(get("/v3/api-docs/3-cliente")).andExpect(status().isOk()) // Grupo cliente:
+                .andExpect(jsonPath("$.paths['/api/pedidos/mis-pedidos'].get").exists()) // tiene sus pedidos,
+                .andExpect(jsonPath("$.paths['/api/usuarios/me'].put").exists()) // su perfil,
+                .andExpect(jsonPath("$.paths['/api/usuarios']").doesNotExist()) // pero no administra usuarios,
+                .andExpect(jsonPath("$.paths['/api/reportes/resumen']").doesNotExist()); // ni ve reportes.
+        mvc.perform(get("/v3/api-docs/4-admin")).andExpect(status().isOk()) // Grupo administrador:
+                .andExpect(jsonPath("$.paths['/api/auth/login'].post").exists()) // tiene el login,
+                .andExpect(jsonPath("$.paths['/api/productos'].post").exists()) // crear productos,
+                .andExpect(jsonPath("$.paths['/api/productos'].get").doesNotExist()) // (ver productos es publico),
+                .andExpect(jsonPath("$.paths['/api/usuarios'].get").exists()) // administrar usuarios,
+                .andExpect(jsonPath("$.paths['/api/reportes/resumen'].get").exists()) // reportes,
+                .andExpect(jsonPath("$.paths['/api/pedidos/mis-pedidos']").doesNotExist()); // y no lo exclusivo del cliente.
     } // Fin de la prueba.
 } // Fin de la clase de pruebas.
